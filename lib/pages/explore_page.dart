@@ -23,6 +23,8 @@ class ExplorePage extends StatefulWidget {
 class _ExplorePageState extends State<ExplorePage> {
   final Set<int> needs = {}; // Selected accessibility category filters
   String query = '';
+  bool _filterLiftsOnly = false;
+  bool _filterWashroomsOnly = false;
   final TextEditingController _searchCtrl = TextEditingController();
 
   @override
@@ -39,6 +41,8 @@ class _ExplorePageState extends State<ExplorePage> {
         final filteredList = store.places
             .where((p) =>
                 p.name.toLowerCase().contains(query.toLowerCase()) &&
+                (!_filterLiftsOnly || p.hasLift) &&
+                (!_filterWashroomsOnly || p.hasAccessibleWashroom) &&
                 needs.every((i) => p.avg(i) >= 3.5))
             .toList()
           ..sort((a, b) => (store.distanceTo(a) ?? 1e9)
@@ -540,7 +544,10 @@ class _ExplorePageState extends State<ExplorePage> {
                                       count: '${store.places.fold<int>(0, (acc, p) => acc + p.totalLifts)}',
                                       label: 'Lifts',
                                       isDark: isDark,
-                                      onTap: () => setState(() => query = 'lift'),
+                                      onTap: () => setState(() {
+                                        _filterLiftsOnly = !_filterLiftsOnly;
+                                        if (_filterLiftsOnly) _filterWashroomsOnly = false;
+                                      }),
                                     ),
                                   ),
                                   const SizedBox(width: 6),
@@ -550,7 +557,10 @@ class _ExplorePageState extends State<ExplorePage> {
                                       count: '${store.places.fold<int>(0, (acc, p) => acc + p.totalAccessibleWashrooms)}',
                                       label: 'Restrooms',
                                       isDark: isDark,
-                                      onTap: () => setState(() => query = 'washroom'),
+                                      onTap: () => setState(() {
+                                        _filterWashroomsOnly = !_filterWashroomsOnly;
+                                        if (_filterWashroomsOnly) _filterLiftsOnly = false;
+                                      }),
                                     ),
                                   ),
                                   const SizedBox(width: 6),
@@ -1014,28 +1024,6 @@ class _ExplorePageState extends State<ExplorePage> {
                       Text(
                         '${p.totalLifts} Lifts Active',
                         style: const TextStyle(fontSize: 10, fontWeight: FontWeight.w700, color: Color(0xFF10B981)),
-                      ),
-                    ],
-                  ),
-                ),
-
-              // Ramp indicator
-              if (p.hasRamp)
-                Container(
-                  padding: const EdgeInsets.symmetric(horizontal: 7, vertical: 3),
-                  decoration: BoxDecoration(
-                    color: const Color(0xFF00E599).withValues(alpha: 0.12),
-                    borderRadius: BorderRadius.circular(8),
-                    border: Border.all(color: const Color(0xFF00E599).withValues(alpha: 0.3)),
-                  ),
-                  child: const Row(
-                    mainAxisSize: MainAxisSize.min,
-                    children: [
-                      Icon(Icons.accessible_rounded, size: 12, color: Color(0xFF00E599)),
-                      SizedBox(width: 4),
-                      Text(
-                        'Step-Free Ramp',
-                        style: TextStyle(fontSize: 10, fontWeight: FontWeight.w700, color: Color(0xFF00E599)),
                       ),
                     ],
                   ),

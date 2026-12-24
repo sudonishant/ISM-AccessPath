@@ -2,8 +2,8 @@
   "version": 2,
   "rewrites": [
     {
-      "source": "/(.*)",
-      "destination": "/api/index.py?path=/$1"
+      "source": "/api/(.*)",
+      "destination": "/api/index.py?path=/api/$1"
     }
   ]
 }

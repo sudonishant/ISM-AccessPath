@@ -4,15 +4,20 @@
 
 import 'dart:async';
 import 'dart:convert';
-import 'dart:io' show Platform;
+import 'dart:math';
 import 'package:flutter/foundation.dart';
-import 'package:flutter/material.dart' show ThemeMode;
+import 'package:flutter/material.dart' show Brightness, ThemeMode;
 import 'package:geolocator/geolocator.dart';
 import 'package:http/http.dart' as http;
 import 'package:shared_preferences/shared_preferences.dart';
 import 'models.dart';
 import 'data.dart';
 import 'services/firebase_service.dart';
+
+const bool _isFlutterTest = bool.fromEnvironment('FLUTTER_TEST');
+const String _envApiToken = String.fromEnvironment('ACCESSPATH_API_TOKEN');
+const String _envAdminToken = String.fromEnvironment('ACCESSPATH_ADMIN_TOKEN');
+const String _envAdminPin = String.fromEnvironment('ACCESSPATH_ADMIN_PIN');
 
 class AppStore extends ChangeNotifier {
   List<Place> places = [];
@@ -23,12 +28,45 @@ class AppStore extends ChangeNotifier {
   List<AppNotification> notifications = [];
   int get unreadNotificationsCount => notifications.where((n) => !n.isRead).length;
 
-  // Active Safety & Animal Hazard Beacons (Real-time OpenCV Vision Detection)
+  // IDs of custom places created by the signed-in user on this device
+  Set<String> myCustomPlaceIds = {};
+
+  // Active Safety & Animal Hazard Beacons (Real-time Vision Detection)
   List<SafetyHazardBeacon> activeHazards = [];
 
-  // Dynamic Theme mode (follows system device theme automatically)
+  // Dynamic Theme mode (persisted; defaults to system)
   ThemeMode themeMode = ThemeMode.system;
-  bool get isDarkMode => themeMode == ThemeMode.dark;
+  bool get isDarkMode {
+    if (themeMode == ThemeMode.system) {
+      return PlatformDispatcher.instance.platformBrightness == Brightness.dark;
+    }
+    return themeMode == ThemeMode.dark;
+  }
+
+  Map<String, String> _authHeaders({bool requireAdmin = false}) {
+    final token = requireAdmin ? _envAdminToken : (_envAdminToken.isNotEmpty ? _envAdminToken : _envApiToken);
+    return {
+      'Content-Type': 'application/json; charset=utf-8',
+      if (token.isNotEmpty) 'Authorization': 'Bearer $token',
+    };
+  }
+
+  String _hashPassword(String password, String salt) {
+    // Iterative FNV-1a/mixing digest in pure Dart so passwords are never stored in plaintext
+    var bytes = utf8.encode('$salt:$password');
+    var h1 = 0x811c9dc5;
+    var h2 = 0x9e3779b9;
+    for (var round = 0; round < 1000; round++) {
+      for (final b in bytes) {
+        h1 ^= b;
+        h1 = (h1 * 0x01000193) & 0xffffffff;
+        h2 ^= (b + round) & 0xff;
+        h2 = (h2 * 0x85ebca6b) & 0xffffffff;
+      }
+      bytes = utf8.encode('$h1:$h2:$salt');
+    }
+    return '${h1.toRadixString(16).padLeft(8, '0')}${h2.toRadixString(16).padLeft(8, '0')}';
+  }
 
   // Backend sync config (Local Server, Vercel Serverless & Firebase Cloud)
   bool isSyncing = false;
@@ -67,8 +105,14 @@ class AppStore extends ChangeNotifier {
     final hasOpenedBefore = sp.getBool('hasOpenedBefore') ?? false;
     isFirstTimeUser = !hasOpenedBefore;
 
-    // Follow device system theme automatically
-    themeMode = ThemeMode.system;
+    // Restore persisted theme mode (defaults to system)
+    final savedTheme = sp.getString('themeMode');
+    themeMode = switch (savedTheme) {
+      'dark' => ThemeMode.dark,
+      'light' => ThemeMode.light,
+      _ => ThemeMode.system,
+    };
+    myCustomPlaceIds = (sp.getStringList('myCustomPlaceIds') ?? []).toSet();
     customBackendUrl = sp.getString('customBackendUrl');
 
     final userJson = sp.getString('currentUser');
@@ -135,12 +179,24 @@ class AppStore extends ChangeNotifier {
   }
 
   Future<void> toggleTheme() async {
-    themeMode = (themeMode == ThemeMode.dark) ? ThemeMode.light : ThemeMode.dark;
+    final currentlyDark = isDarkMode;
+    themeMode = currentlyDark ? ThemeMode.light : ThemeMode.dark;
+    final sp = await SharedPreferences.getInstance();
+    await sp.setString('themeMode', themeMode == ThemeMode.dark ? 'dark' : 'light');
     notifyListeners();
   }
 
   Future<void> setThemeMode(ThemeMode mode) async {
     themeMode = mode;
+    final sp = await SharedPreferences.getInstance();
+    await sp.setString(
+      'themeMode',
+      switch (mode) {
+        ThemeMode.dark => 'dark',
+        ThemeMode.light => 'light',
+        ThemeMode.system => 'system',
+      },
+    );
     notifyListeners();
   }
 
@@ -158,7 +214,7 @@ class AppStore extends ChangeNotifier {
 
   // Fetch active safety hazards from backend
   Future<void> fetchHazards() async {
-    if (kDebugMode && Platform.environment.containsKey('FLUTTER_TEST')) return;
+    if (_isFlutterTest) return;
     try {
       final uri = Uri.parse('$serverBaseUrl/api/hazards');
       final res = await http.get(uri).timeout(const Duration(seconds: 4));
@@ -199,10 +255,10 @@ class AppStore extends ChangeNotifier {
     notifyListeners();
 
     // Instant multi-device push to backend server
-    if (!Platform.environment.containsKey('FLUTTER_TEST')) {
+    if (!_isFlutterTest && _envApiToken.isNotEmpty) {
       http.post(
         Uri.parse('$serverBaseUrl/api/hazards'),
-        headers: {'Content-Type': 'application/json; charset=utf-8'},
+        headers: _authHeaders(),
         body: jsonEncode(beacon.toJson()),
       ).timeout(const Duration(seconds: 4)).catchError((_) => http.Response('', 500));
     }
@@ -211,11 +267,11 @@ class AppStore extends ChangeNotifier {
   // Fetch targeted notifications for this logged-in user
   Future<void> fetchNotifications() async {
     if (currentUser == null) return;
-    if (kDebugMode && Platform.environment.containsKey('FLUTTER_TEST')) return;
+    if (_isFlutterTest || (_envApiToken.isEmpty && _envAdminToken.isEmpty)) return;
     try {
       final userQuery = Uri.encodeComponent(currentUser!.name);
       final uri = Uri.parse('$serverBaseUrl/api/notifications?user=$userQuery');
-      final res = await http.get(uri).timeout(const Duration(seconds: 4));
+      final res = await http.get(uri, headers: _authHeaders()).timeout(const Duration(seconds: 4));
       if (res.statusCode == 200) {
         final data = jsonDecode(res.body);
         if (data['notifications'] is List) {
@@ -234,12 +290,12 @@ class AppStore extends ChangeNotifier {
       n.isRead = true;
     }
     notifyListeners();
-    if (currentUser == null) return;
+    if (currentUser == null || _envApiToken.isEmpty) return;
     try {
       final uri = Uri.parse('$serverBaseUrl/api/notifications/read');
       await http.post(
         uri,
-        headers: {'Content-Type': 'application/json; charset=utf-8'},
+        headers: _authHeaders(),
         body: jsonEncode({
           'user': currentUser!.name,
           'id': 'all',
@@ -268,6 +324,7 @@ class AppStore extends ChangeNotifier {
     }
     sp.setString('places', jsonEncode(places.map((p) => p.toJson()).toList()));
     sp.setString('active_campus_hazards', jsonEncode(activeHazards.map((h) => h.toJson()).toList()));
+    sp.setStringList('myCustomPlaceIds', myCustomPlaceIds.toList());
 
     // Also push to backend server and Firebase Cloud asynchronously
     syncWithBackend();
@@ -276,32 +333,34 @@ class AppStore extends ChangeNotifier {
   // Two-way synchronization with backend server & Firebase
   Future<void> syncWithBackend() async {
     // In automated widget testing, avoid outgoing HTTP calls
-    if (kDebugMode && Platform.environment.containsKey('FLUTTER_TEST')) return;
+    if (_isFlutterTest) return;
     if (isSyncing) return;
     isSyncing = true;
     try {
-      // 1. Sync with Local Server
-      final uri = Uri.parse('$serverBaseUrl/api/places/sync');
-      final res = await http
-          .post(
-            uri,
-            headers: {'Content-Type': 'application/json; charset=utf-8'},
-            body: jsonEncode({
-              'places': places.map((p) => p.toJson()).toList(),
-            }),
-          )
-          .timeout(const Duration(seconds: 4));
+      // 1. Sync with Local/Cloud Server when client auth token is configured
+      if (_envApiToken.isNotEmpty || _envAdminToken.isNotEmpty) {
+        final uri = Uri.parse('$serverBaseUrl/api/places/sync');
+        final res = await http
+            .post(
+              uri,
+              headers: _authHeaders(),
+              body: jsonEncode({
+                'places': places.map((p) => p.toJson()).toList(),
+              }),
+            )
+            .timeout(const Duration(seconds: 4));
 
-      if (res.statusCode == 200) {
-        final data = jsonDecode(res.body);
-        if (data['places'] is List) {
-          final serverPlaces = (data['places'] as List)
-              .map((e) => Place.fromJson(e))
-              .toList();
-          if (serverPlaces.isNotEmpty) {
-            places = serverPlaces;
-            isOnline = true;
-            notifyListeners();
+        if (res.statusCode == 200) {
+          final data = jsonDecode(res.body);
+          if (data['places'] is List) {
+            final serverPlaces = (data['places'] as List)
+                .map((e) => Place.fromJson(e))
+                .toList();
+            if (serverPlaces.isNotEmpty) {
+              places = serverPlaces;
+              isOnline = true;
+              notifyListeners();
+            }
           }
         }
       }
@@ -321,7 +380,7 @@ class AppStore extends ChangeNotifier {
 
   // Poll updates from backend & Firebase
   Future<void> pullUpdatesFromBackend() async {
-    if (kDebugMode && Platform.environment.containsKey('FLUTTER_TEST')) return;
+    if (_isFlutterTest) return;
     try {
       final uri = Uri.parse('$serverBaseUrl/api/places');
       final res = await http.get(uri).timeout(const Duration(seconds: 3));
@@ -365,7 +424,10 @@ class AppStore extends ChangeNotifier {
     String persona = 'General',
     String emoji = '🧑‍🎓',
   }) async {
-    currentUser = AppUser(
+    if (password.trim().length < 6) {
+      throw ArgumentError('Password must be at least 6 characters.');
+    }
+    final user = AppUser(
       id: 'u_${DateTime.now().millisecondsSinceEpoch}',
       name: name,
       rollNo: rollNo,
@@ -374,13 +436,31 @@ class AppStore extends ChangeNotifier {
       avatarEmoji: emoji,
       needsPreference: persona,
     );
+    final sp = await SharedPreferences.getInstance();
+    final salt = Random.secure().nextInt(1 << 30).toRadixString(16);
+    final credJson = jsonEncode({
+      'salt': salt,
+      'hash': _hashPassword(password, salt),
+    });
+    await sp.setString('user_cred_${rollNo.trim().toLowerCase()}', credJson);
+    await sp.setString('user_cred_${email.trim().toLowerCase()}', credJson);
+
+    currentUser = user;
     await save();
+    if (!_isFlutterTest && _envApiToken.isNotEmpty) {
+      http.post(
+        Uri.parse('$serverBaseUrl/api/users'),
+        headers: _authHeaders(),
+        body: jsonEncode(user.toJson()),
+      ).timeout(const Duration(seconds: 4)).catchError((_) => http.Response('', 500));
+    }
     fetchNotifications();
     notifyListeners();
   }
 
-  // 2. Already User Login
+  // 2. Already User Login (verifies password against stored credential hash)
   Future<bool> login({required String identifier, required String password}) async {
+    if (password.isEmpty) return false;
     if (identifier.toLowerCase().contains('admin')) {
       return adminLogin(email: identifier, pin: password);
     }
@@ -388,41 +468,41 @@ class AppStore extends ChangeNotifier {
     final sp = await SharedPreferences.getInstance();
     final cleanId = identifier.trim().toLowerCase();
     final savedProfile = sp.getString('user_profile_$cleanId');
-    if (savedProfile != null) {
-      try {
-        currentUser = AppUser.fromJson(jsonDecode(savedProfile));
-        await save();
-        fetchNotifications();
-        notifyListeners();
-        return true;
-      } catch (_) {}
+    final savedCred = sp.getString('user_cred_$cleanId');
+    if (savedProfile == null || savedCred == null) {
+      return false;
     }
 
-    final displayName = identifier.contains('@') ? identifier.split('@').first : identifier;
-    currentUser = AppUser(
-      id: 'u_${cleanId.hashCode.abs()}',
-      name: displayName,
-      rollNo: identifier.contains('@') ? identifier.split('@').first : identifier,
-      email: identifier.contains('@') ? identifier : '$identifier@iitism.ac.in',
-      role: UserRole.student,
-      avatarEmoji: '🧑‍🎓',
-      needsPreference: 'Student',
-    );
-    await save();
-    fetchNotifications();
-    notifyListeners();
-    return true;
+    try {
+      final cred = jsonDecode(savedCred) as Map<String, dynamic>;
+      final salt = cred['salt'] as String?;
+      final expectedHash = cred['hash'] as String?;
+      if (salt == null || expectedHash == null) return false;
+      if (_hashPassword(password, salt) != expectedHash) {
+        return false;
+      }
+
+      currentUser = AppUser.fromJson(jsonDecode(savedProfile));
+      await save();
+      fetchNotifications();
+      notifyListeners();
+      return true;
+    } catch (_) {
+      return false;
+    }
   }
 
-  // 3. Admin Login (IIT ISM Campus Administrator)
+  // 3. Admin Login (requires build-time ACCESSPATH_ADMIN_PIN; fails closed if unset)
   Future<bool> adminLogin({required String email, required String pin}) async {
-    // Admin password or founding year of ISM 1926
-    if (pin == '1926' || pin == 'admin123' || pin.toLowerCase() == 'admin') {
-      currentUser = const AppUser(
+    if (_envAdminPin.isEmpty || pin.isEmpty) {
+      return false;
+    }
+    if (pin == _envAdminPin) {
+      currentUser = AppUser(
         id: 'admin_1',
         name: 'IIT (ISM) Campus Admin',
         rollNo: 'FACULTY-ADMIN',
-        email: 'admin@iitism.ac.in',
+        email: email.isNotEmpty ? email : 'admin@iitism.ac.in',
         role: UserRole.admin,
         avatarEmoji: '🛡️',
         needsPreference: 'Campus Administration',
@@ -450,20 +530,42 @@ class AppStore extends ChangeNotifier {
   // ---------------- ADMIN ACTIONS ----------------
 
   void toggleLiftStatus(String placeId, bool isOperational) {
+    if (!isAdmin) return;
     final idx = places.indexWhere((p) => p.id == placeId);
     if (idx != -1) {
       places[idx].isLiftOperational = isOperational;
       save();
       notifyListeners();
+      if (!_isFlutterTest && _envAdminToken.isNotEmpty) {
+        http.post(
+          Uri.parse('$serverBaseUrl/api/admin/lift'),
+          headers: _authHeaders(requireAdmin: true),
+          body: jsonEncode({
+            'placeId': placeId,
+            'isLiftOperational': isOperational,
+          }),
+        ).timeout(const Duration(seconds: 4)).catchError((_) => http.Response('', 500));
+      }
     }
   }
 
   void setAdminNotice(String placeId, String? notice) {
+    if (!isAdmin) return;
     final idx = places.indexWhere((p) => p.id == placeId);
     if (idx != -1) {
       places[idx].adminNotice = notice;
       save();
       notifyListeners();
+      if (!_isFlutterTest && _envAdminToken.isNotEmpty) {
+        http.post(
+          Uri.parse('$serverBaseUrl/api/admin/notice'),
+          headers: _authHeaders(requireAdmin: true),
+          body: jsonEncode({
+            'placeId': placeId,
+            'adminNotice': notice,
+          }),
+        ).timeout(const Duration(seconds: 4)).catchError((_) => http.Response('', 500));
+      }
     }
   }
 
@@ -475,10 +577,10 @@ class AppStore extends ChangeNotifier {
     notifyListeners();
 
     // Instant push to backend for real-time reflection across devices
-    if (!Platform.environment.containsKey('FLUTTER_TEST')) {
+    if (!_isFlutterTest && _envApiToken.isNotEmpty) {
       http.post(
         Uri.parse('$serverBaseUrl/api/reviews'),
-        headers: {'Content-Type': 'application/json; charset=utf-8'},
+        headers: _authHeaders(),
         body: jsonEncode({
           'placeId': p.id,
           'review': r.toJson(),
@@ -493,10 +595,10 @@ class AppStore extends ChangeNotifier {
     notifyListeners();
 
     // Send targeted like notification specifically to review author
-    if (!Platform.environment.containsKey('FLUTTER_TEST')) {
+    if (!_isFlutterTest && _envApiToken.isNotEmpty) {
       http.post(
         Uri.parse('$serverBaseUrl/api/reviews/like'),
-        headers: {'Content-Type': 'application/json; charset=utf-8'},
+        headers: _authHeaders(),
         body: jsonEncode({
           'placeId': p.id,
           'reviewUser': r.user,
@@ -509,14 +611,15 @@ class AppStore extends ChangeNotifier {
 
   void addPlace(Place p) {
     places.add(p);
+    myCustomPlaceIds.add(p.id);
     save();
     notifyListeners();
 
     // Instant push to backend for real-time reflection across devices
-    if (!Platform.environment.containsKey('FLUTTER_TEST')) {
+    if (!_isFlutterTest && _envApiToken.isNotEmpty) {
       http.post(
         Uri.parse('$serverBaseUrl/api/places'),
-        headers: {'Content-Type': 'application/json; charset=utf-8'},
+        headers: _authHeaders(),
         body: jsonEncode(p.toJson()),
       ).timeout(const Duration(seconds: 4)).catchError((_) => http.Response('', 500));
     }
@@ -535,7 +638,7 @@ class AppStore extends ChangeNotifier {
 
   Future<void> startWatch() async {
     if (!await ensurePermission()) return;
-    _tick();
+    await _tick();
     _timer?.cancel();
     _timer = Timer.periodic(const Duration(seconds: 30), (_) => _tick());
   }

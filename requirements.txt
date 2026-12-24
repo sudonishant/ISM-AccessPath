@@ -1,1 +1,1 @@
-flask>=3.0.0
+# Standard library only (http.server, json, urllib, hmac). No external Python packages required.

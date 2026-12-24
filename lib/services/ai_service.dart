@@ -15,6 +15,7 @@ class AIService {
   // This URL is public configuration, never an API key.
   // The backend must authenticate callers, rate-limit requests, and hold provider secrets.
   static const String _aiProxyUrl = String.fromEnvironment('AI_PROXY_URL');
+  static const String _aiProxyToken = String.fromEnvironment('AI_PROXY_TOKEN');
 
   // Candidate free text and vision models in priority order
   static const List<String> _freeModels = [
@@ -91,11 +92,11 @@ class AIService {
       'pothole', 'buzzer', 'strobe', 'detector', 'cv', 'opencv', 'safe', 'safety', 'detour'
     ];
 
-    final hasOnTopic = onTopicWords.any((w) => lq.contains(w));
-    final hasOffTopic = offTopicWords.any((w) => lq.contains(w));
+    final hasOnTopic = onTopicWords.any((w) => RegExp(r'\b' + RegExp.escape(w) + r'\b').hasMatch(lq));
+    final hasOffTopic = offTopicWords.any((w) => RegExp(r'\b' + RegExp.escape(w) + r'\b').hasMatch(lq));
 
-    if (hasOffTopic && !hasOnTopic) return false;
-    return true;
+    if (hasOffTopic) return false;
+    return hasOnTopic || lq.trim().split(RegExp(r'\s+')).length <= 4;
   }
 
   /// Send query to OpenRouter free LLM with strict domain restriction
@@ -174,6 +175,7 @@ Rules:
           Uri.parse(_aiProxyUrl),
           headers: {
             'Content-Type': 'application/json',
+            if (_aiProxyToken.isNotEmpty) 'Authorization': 'Bearer $_aiProxyToken',
             'HTTP-Referer': 'https://accesspath.iitism.ac.in',
             'X-Title': 'AccessPath ISM Dhanbad',
           },
@@ -224,6 +226,7 @@ Rules:
           Uri.parse(_aiProxyUrl),
           headers: {
             'Content-Type': 'application/json',
+            if (_aiProxyToken.isNotEmpty) 'Authorization': 'Bearer $_aiProxyToken',
             'HTTP-Referer': 'https://accesspath.iitism.ac.in',
             'X-Title': 'AccessPath Vision AI',
           },
@@ -260,26 +263,7 @@ Rules:
       }
     }
 
-    // Smart Local Vision Audit Heuristic Fallback
-    return _generateLocalVisionAudit(isPassiveAggressive: isPassiveAggressive);
-  }
-
-  String _generateLocalVisionAudit({bool isPassiveAggressive = false}) {
-    if (isPassiveAggressive) {
-      return '''🔍 **Vision AI Accessibility Audit:**
-• **Ramp Slope:** Looks around 1:12 slope. At least you didn't build a vertical cliff like Everest 🏔️🙄
-• **Handrails:** Stainless dual handrails detected. Good, so people actually have something to hold when they get tired! 💅
-• **Door Clearance:** ~92cm wide opening. Even a triple-wide wheelchair could slide in without scratching the paint 🚪✨
-• **Tactile Surface:** Anti-slip checkered yellow warning tiles verified at the approach.
-• **Overall Verdict:** 92/100 Highly Accessible. Congratulations, this architect actually had common sense! 🏆🙃''';
-    }
-
-    return '''🔍 **AI Vision Structural Inspection:**
-• **Gradient Slope:** ~1:12 (Compliant with CPWD Accessibility Guidelines).
-• **Handrails:** Dual continuous handrails installed at 700mm and 900mm heights.
-• **Door Clearance:** Clear passage width ≥ 900mm (Wheelchair accessible).
-• **Surface Material:** Textured anti-slip pavers with tactile warning studs.
-• **Compliance Status:** **PASSED (Tier 1 Verified)** — Suitable for independent wheelchair transit.''';
+    return 'Online vision inspection failed or is unavailable. No automated accessibility compliance assessment was performed.';
   }
 
   String _generateLocalSmartFallback(String q, {bool isPassiveAggressive = false}) {

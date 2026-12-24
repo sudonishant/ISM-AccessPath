@@ -5,7 +5,7 @@
 
 import 'dart:async';
 import 'dart:convert';
-import 'dart:io';
+import 'dart:typed_data';
 import 'package:flutter/material.dart';
 import 'package:image_picker/image_picker.dart';
 import '../models.dart';
@@ -35,7 +35,7 @@ class _VisionDetectorPageState extends State<VisionDetectorPage>
   final bool _autoSoundBuzzer = true;
   final bool _autoLightStrobe = true;
   bool _isProcessingFrame = false;
-  File? _capturedImage;
+  Uint8List? _capturedImageBytes;
   String? _aiVisionAnalysis;
   Timer? _trackingTimer;
   double _trackingOffset = 0.0;
@@ -112,7 +112,7 @@ class _VisionDetectorPageState extends State<VisionDetectorPage>
   void _selectScenario(ThreatType type) {
     setState(() {
       _currentThreat = type;
-      _capturedImage = null;
+      _capturedImageBytes = null;
       _aiVisionAnalysis = null;
     });
     if (type != ThreatType.clearPath) {
@@ -131,13 +131,14 @@ class _VisionDetectorPageState extends State<VisionDetectorPage>
         imageQuality: 85,
       );
       if (photo != null) {
+        final bytes = await photo.readAsBytes();
         setState(() {
-          _capturedImage = File(photo.path);
+          _capturedImageBytes = bytes;
           _isProcessingFrame = true;
         });
 
-        // Analyze with Gemini Vision
-        await _analyzeCapturedPhoto(File(photo.path));
+        // Analyze with Vision AI
+        await _analyzeCapturedPhoto(bytes);
       }
     } catch (e) {
       debugPrint('Camera capture error: $e');
@@ -153,20 +154,20 @@ class _VisionDetectorPageState extends State<VisionDetectorPage>
         imageQuality: 85,
       );
       if (photo != null) {
+        final bytes = await photo.readAsBytes();
         setState(() {
-          _capturedImage = File(photo.path);
+          _capturedImageBytes = bytes;
           _isProcessingFrame = true;
         });
-        await _analyzeCapturedPhoto(File(photo.path));
+        await _analyzeCapturedPhoto(bytes);
       }
     } catch (e) {
       debugPrint('Gallery pick error: $e');
     }
   }
 
-  Future<void> _analyzeCapturedPhoto(File imageFile) async {
+  Future<void> _analyzeCapturedPhoto(Uint8List bytes) async {
     try {
-      final bytes = await imageFile.readAsBytes();
       final base64String = base64Encode(bytes);
 
       final analysis = await AIService.instance.analyzeVisionPhoto(
@@ -283,7 +284,7 @@ class _VisionDetectorPageState extends State<VisionDetectorPage>
                       Icon(Icons.videocam_rounded, size: 14, color: Color(0xFF00F0FF)),
                       SizedBox(width: 4),
                       Text(
-                        'OPENCV LIVE HUD',
+                        'VISION SCANNER',
                         style: TextStyle(
                           fontSize: 10,
                           fontWeight: FontWeight.w900,
@@ -628,11 +629,11 @@ class _VisionDetectorPageState extends State<VisionDetectorPage>
   }
 
   Widget _buildViewfinderFeed(ThreatProfile profile) {
-    if (_capturedImage != null) {
-      return Image.file(_capturedImage!, fit: BoxFit.cover);
+    if (_capturedImageBytes != null) {
+      return Image.memory(_capturedImageBytes!, fit: BoxFit.cover);
     }
 
-    // High-tech simulated camera background with campus path rendering
+    // Scenario preview placeholder when no live camera frame is captured
     return Container(
       decoration: const BoxDecoration(
         gradient: RadialGradient(
@@ -660,7 +661,7 @@ class _VisionDetectorPageState extends State<VisionDetectorPage>
                 borderRadius: BorderRadius.circular(8),
               ),
               child: Text(
-                'LIVE SENSOR TRACKING',
+                'SCENARIO PREVIEW',
                 style: TextStyle(
                   color: profile.threatColor,
                   fontSize: 11,
@@ -697,9 +698,9 @@ class _VisionDetectorPageState extends State<VisionDetectorPage>
                 ),
               ),
               const SizedBox(width: 6),
-              const Text(
-                '30 FPS CV2',
-                style: TextStyle(color: Colors.white, fontSize: 10, fontWeight: FontWeight.w700),
+              Text(
+                _capturedImageBytes != null ? 'PHOTO LOADED' : 'PREVIEW MODE',
+                style: const TextStyle(color: Colors.white, fontSize: 10, fontWeight: FontWeight.w700),
               ),
             ],
           ),
@@ -758,7 +759,9 @@ class _VisionDetectorPageState extends State<VisionDetectorPage>
                         borderRadius: BorderRadius.circular(4),
                       ),
                       child: Text(
-                        _currentThreat == ThreatType.clearPath ? 'CLEAR' : 'CONF: 94.8%',
+                        _currentThreat == ThreatType.clearPath
+                            ? 'CLEAR'
+                            : (_capturedImageBytes != null ? 'AI ANALYZED' : 'SCENARIO'),
                         style: TextStyle(color: profile.threatColor, fontSize: 9, fontWeight: FontWeight.w800),
                       ),
                     ),

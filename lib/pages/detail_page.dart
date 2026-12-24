@@ -686,7 +686,7 @@ class _DetailPageState extends State<DetailPage> {
           );
         },
       ),
-    );
+    ).whenComplete(commentCtrl.dispose);
   }
 
   @override
@@ -695,6 +695,11 @@ class _DetailPageState extends State<DetailPage> {
     final d = store.distanceTo(p);
     final floors = p.floors;
     final currentFloor = floors.isNotEmpty ? floors[_selectedFloorIndex.clamp(0, floors.length - 1)] : null;
+    final isDark = Theme.of(context).brightness == Brightness.dark;
+    final cardBg = isDark ? const Color(0xFF131F37) : Colors.white;
+    final subCardBg = isDark ? const Color(0xFF1E293B) : const Color(0xFFF8FAFC);
+    final cardBorder = isDark ? const Color(0xFF1E293B) : const Color(0xFFE2E8F0);
+    final textPrimary = isDark ? Colors.white : const Color(0xFF0F172A);
 
     return ListenableBuilder(
       listenable: store,
@@ -729,9 +734,9 @@ class _DetailPageState extends State<DetailPage> {
             Container(
               padding: const EdgeInsets.all(16),
               decoration: BoxDecoration(
-                color: Colors.white,
+                color: cardBg,
                 borderRadius: BorderRadius.circular(20),
-                border: Border.all(color: const Color(0xFFE2E8F0)),
+                border: Border.all(color: cardBorder),
               ),
               child: Column(
                 crossAxisAlignment: CrossAxisAlignment.start,
@@ -992,9 +997,9 @@ class _DetailPageState extends State<DetailPage> {
                             child: Container(
                               padding: const EdgeInsets.all(12),
                               decoration: BoxDecoration(
-                                color: const Color(0xFFF8FAFC),
+                                color: subCardBg,
                                 borderRadius: BorderRadius.circular(14),
-                                border: Border.all(color: const Color(0xFFE2E8F0)),
+                                border: Border.all(color: cardBorder),
                               ),
                               child: Column(
                                 crossAxisAlignment: CrossAxisAlignment.start,
@@ -1008,15 +1013,21 @@ class _DetailPageState extends State<DetailPage> {
                                   ),
                                   const SizedBox(height: 6),
                                   Text(
-                                    '${currentFloor.liftsCount} Working Lifts',
-                                    style: const TextStyle(fontSize: 14, fontWeight: FontWeight.bold, color: Color(0xFF0F172A)),
+                                    currentFloor.liftsCount == 0
+                                        ? 'No Lifts on Floor'
+                                        : '${currentFloor.liftsCount} Working Lifts',
+                                    style: TextStyle(fontSize: 14, fontWeight: FontWeight.bold, color: textPrimary),
                                   ),
                                   Text(
-                                    p.isLiftOperational ? '✅ 24x7 Functional' : '⚠️ Maintenance',
+                                    currentFloor.liftsCount == 0
+                                        ? 'Use Ground Ramp'
+                                        : (p.isLiftOperational ? '✅ 24x7 Functional' : '⚠️ Maintenance'),
                                     style: TextStyle(
                                       fontSize: 10,
                                       fontWeight: FontWeight.w600,
-                                      color: p.isLiftOperational ? const Color(0xFF10B981) : const Color(0xFFDC2626),
+                                      color: currentFloor.liftsCount == 0
+                                          ? const Color(0xFF64748B)
+                                          : (p.isLiftOperational ? const Color(0xFF10B981) : const Color(0xFFDC2626)),
                                     ),
                                   ),
                                 ],

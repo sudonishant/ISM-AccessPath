@@ -2,47 +2,41 @@
 ### 🎓 IIT (ISM) Dhanbad Edition · Inclusive Campus Navigation & Community Audits
 
 <p align="center">
-  <img src="assets/images/accesspath_3d_animation.svg" alt="AccessPath 3D Interactive Animation" width="100%" />
-</p>
-
-<p align="center">
   <a href="https://flutter.dev"><img src="https://img.shields.io/badge/Flutter-3.x-02569B?logo=flutter&logoColor=white&style=for-the-badge" alt="Flutter" /></a>
   <a href="https://dart.dev"><img src="https://img.shields.io/badge/Dart-3.x-0175C2?logo=dart&logoColor=white&style=for-the-badge" alt="Dart" /></a>
-  <a href="#-android-apk-download--location"><img src="https://img.shields.io/badge/Android%20APK-Ready%20(166%20MB)-4CAF50?logo=android&logoColor=white&style=for-the-badge" alt="Android APK" /></a>
   <a href="https://openrouter.ai"><img src="https://img.shields.io/badge/AI%20Assistant-OpenRouter%20Free%20LLM-8A2BE2?logo=openai&logoColor=white&style=for-the-badge" alt="OpenRouter Free AI" /></a>
   <a href="https://www.openstreetmap.org"><img src="https://img.shields.io/badge/Maps-OpenStreetMap%20%2B%20Esri-blue?logo=openstreetmap&logoColor=white&style=for-the-badge" alt="Maps" /></a>
 </p>
 
-> **AccessPath** is a cutting-edge, cross-platform accessibility platform designed for **IIT (ISM) Dhanbad** and surrounding civic infrastructure. It empowers persons with disabilities (Divyangjan), senior citizens, and injured students with real-time accessibility intelligence, floor-by-floor facility inspections, dual-tier community reviews, photographic proofs, interactive 3D map navigation, and an autonomous AI campus assistant.
-
-<p align="center">
-  <img src="assets/images/accesspath_3d_render.jpg" alt="3D Isometric Campus Navigation Render" width="100%" style="border-radius: 12px; box-shadow: 0 8px 30px rgba(0,242,254,0.25);" />
-</p>
+> **AccessPath** is a cutting-edge, cross-platform accessibility platform designed for **IIT (ISM) Dhanbad** and surrounding civic infrastructure. It empowers persons with disabilities (Divyangjan), senior citizens, and injured students with real-time accessibility intelligence, floor-by-floor facility inspections, dual-tier community reviews, photographic proofs, interactive map navigation, and an autonomous AI campus assistant.
 
 ---
 
-## 📱 Android APK Download & Location
+## 📱 Building the Android APK & Configuration
 
-The pre-compiled Android release package is readily available in this repository:
+APK binaries are not tracked in Git. To build and install locally:
 
-| Asset | File Location in Project | File Size | Description |
-| :--- | :--- | :---: | :--- |
-| **Direct APK** | [`AccessPath_IIT_ISM_Dhanbad.apk`](AccessPath_IIT_ISM_Dhanbad.apk) | **166 MB** | Ready-to-install Android Application Package at the repository root |
-| **Build Artifact** | [`build/app/outputs/flutter-apk/app-debug.apk`](build/app/outputs/flutter-apk/app-debug.apk) | **166 MB** | Standard Flutter output artifact |
-
-### 📲 How to Install the APK on your Android Phone:
-
-#### Method 1: Direct USB / ADB Install
-If your device is connected via USB with Developer Mode & USB Debugging enabled:
 ```bash
-adb install -r AccessPath_IIT_ISM_Dhanbad.apk
+flutter build apk --release \
+  --dart-define=ACCESSPATH_API_TOKEN=your-client-token \
+  --dart-define=AI_PROXY_URL=https://your-proxy.example.com/chat \
+  --dart-define=AI_PROXY_TOKEN=your-proxy-token
+adb install -r build/app/outputs/flutter-apk/app-release.apk
 ```
 
-#### Method 2: Direct File Transfer
-1. Copy `AccessPath_IIT_ISM_Dhanbad.apk` to your phone via USB cable, Google Drive, or local file sharing.
-2. Open your device's **Files / Downloads** app and tap the APK file.
-3. Allow *"Install unknown apps"* permission if prompted by Android.
-4. Launch **AccessPath** from your home screen.
+### 🔐 Environment Variables (Backend & Client)
+
+Copy `.env.example` and configure the required variables before starting `backend/server.py` or deploying `api/index.py`:
+
+| Variable | Scope | Description |
+| :--- | :--- | :--- |
+| `ACCESSPATH_API_TOKEN` | Backend & Flutter | Bearer token required for client write endpoints (`/api/places/sync`, `/api/reviews`, `/api/hazards`, `/api/notifications`, `/api/users`) |
+| `ACCESSPATH_ADMIN_TOKEN` | Backend & Flutter | Bearer token required for admin endpoints (`/api/admin/lift`, `/api/admin/notice`, `GET /api/users`) |
+| `ACCESSPATH_ADMIN_PIN` | Flutter (`--dart-define`) | Build-time admin PIN for `AdminReportPage` access (fails closed when unset) |
+| `ACCESSPATH_CORS_ORIGIN` | Backend | Allowed CORS origin (defaults to `http://127.0.0.1:8080` locally / `https://ism-access-path.vercel.app` on Vercel) |
+| `ACCESSPATH_HOST` / `ACCESSPATH_PORT` | Local Backend | Bind host (defaults to `127.0.0.1`) and port (defaults to `8080`) |
+| `AI_PROXY_URL` / `AI_PROXY_TOKEN` | Flutter (`--dart-define`) | Authenticated AI proxy endpoint and Bearer token for `AIService` |
+| `FIREBASE_AUTH_TOKEN` | Flutter (`--dart-define`) | Firebase RTDB auth token for `FirebaseService` writes |
 
 ---
 

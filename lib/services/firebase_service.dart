@@ -12,11 +12,20 @@ class FirebaseService {
   FirebaseService._();
   static final FirebaseService instance = FirebaseService._();
 
-  // Firebase Realtime Database & Firestore REST endpoints
+  // Firebase Realtime Database REST endpoints
   String _projectId = 'accesspath-iitism';
   String _databaseUrl = 'https://accesspath-iitism-default-rtdb.firebaseio.com';
+  static const String _authToken = String.fromEnvironment('FIREBASE_AUTH_TOKEN');
   bool isConnected = false;
   String lastSyncMessage = 'Firebase Ready';
+
+  Uri _buildRtdbUri(String path) {
+    final base = '$_databaseUrl$path';
+    if (_authToken.isNotEmpty) {
+      return Uri.parse('$base?auth=${Uri.encodeQueryComponent(_authToken)}');
+    }
+    return Uri.parse(base);
+  }
 
   String get projectId => _projectId;
   String get databaseUrl => _databaseUrl;
@@ -30,13 +39,17 @@ class FirebaseService {
     }
   }
 
-  // 1. Sync entire places collection to Firebase Cloud
+  // 1. Sync places collection to Firebase Cloud (PATCH by ID, requires auth token)
   Future<bool> syncPlacesToFirebase(List<Place> places) async {
+    if (_authToken.isEmpty) {
+      lastSyncMessage = 'Firebase write skipped (no auth token configured)';
+      return false;
+    }
     try {
-      final url = Uri.parse('$_databaseUrl/places.json');
-      final body = jsonEncode(places.map((p) => p.toJson()).toList());
+      final url = _buildRtdbUri('/places.json');
+      final body = jsonEncode({for (final p in places) p.id: p.toJson()});
 
-      final res = await http.put(
+      final res = await http.patch(
         url,
         headers: {'Content-Type': 'application/json'},
         body: body,
@@ -58,7 +71,7 @@ class FirebaseService {
   // 2. Fetch latest places collection from Firebase Cloud
   Future<List<Place>?> fetchPlacesFromFirebase() async {
     try {
-      final url = Uri.parse('$_databaseUrl/places.json');
+      final url = _buildRtdbUri('/places.json');
       final res = await http.get(url).timeout(const Duration(seconds: 6));
 
       if (res.statusCode == 200 && res.body != 'null') {
@@ -80,8 +93,9 @@ class FirebaseService {
 
   // 3. Push a single new review to Firebase Cloud
   Future<bool> pushReviewToFirebase(String placeId, Review review) async {
+    if (_authToken.isEmpty) return false;
     try {
-      final url = Uri.parse('$_databaseUrl/reviews/$placeId.json');
+      final url = _buildRtdbUri('/reviews/$placeId.json');
       final res = await http.post(
         url,
         headers: {'Content-Type': 'application/json'},
@@ -100,8 +114,9 @@ class FirebaseService {
     required bool isLiftOperational,
     String? adminNotice,
   }) async {
+    if (_authToken.isEmpty) return false;
     try {
-      final url = Uri.parse('$_databaseUrl/status/$placeId.json');
+      final url = _buildRtdbUri('/status/$placeId.json');
       final res = await http.patch(
         url,
         headers: {'Content-Type': 'application/json'},

@@ -36,7 +36,7 @@ class _AuthPageState extends State<AuthPage> with SingleTickerProviderStateMixin
 
   // Admin Portal Controllers
   final _adminEmailCtrl = TextEditingController(text: 'admin@iitism.ac.in');
-  final _adminPinCtrl = TextEditingController(text: '1926');
+  final _adminPinCtrl = TextEditingController();
   bool _obscureAdminPin = true;
 
   final List<(String, String)> _personas = [
@@ -568,7 +568,7 @@ class _AuthPageState extends State<AuthPage> with SingleTickerProviderStateMixin
           style: const TextStyle(color: Colors.white),
           decoration: InputDecoration(
             labelText: 'Admin Security PIN / Password',
-            hintText: 'Default PIN: 1926 or admin123',
+            hintText: 'Enter configured admin PIN',
             labelStyle: const TextStyle(color: Color(0xFF94A3B8)),
             prefixIcon: const Icon(Icons.pin_outlined, color: Color(0xFFEF4444)),
             suffixIcon: IconButton(
@@ -590,7 +590,7 @@ class _AuthPageState extends State<AuthPage> with SingleTickerProviderStateMixin
             shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(14)),
           ),
           icon: const Icon(Icons.verified_user_rounded),
-          label: const Text('Access Admin Controls (PIN: 1926)', style: TextStyle(fontWeight: FontWeight.bold, fontSize: 14)),
+          label: const Text('Access Admin Controls', style: TextStyle(fontWeight: FontWeight.bold, fontSize: 14)),
           onPressed: () async {
             final ok = await store.adminLogin(
               email: _adminEmailCtrl.text.trim(),
@@ -612,28 +612,10 @@ class _AuthPageState extends State<AuthPage> with SingleTickerProviderStateMixin
                 );
               } else {
                 ScaffoldMessenger.of(context).showSnackBar(
-                  const SnackBar(content: Text('Invalid Admin PIN! Use "1926" or "admin123"')),
+                  const SnackBar(content: Text('Invalid or unconfigured Admin PIN.')),
                 );
               }
             }
-          },
-        ),
-        const SizedBox(height: 16),
-
-        OutlinedButton.icon(
-          style: OutlinedButton.styleFrom(
-            foregroundColor: const Color(0xFF00F0FF),
-            side: const BorderSide(color: Color(0xFF00F0FF)),
-            shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(14)),
-            padding: const EdgeInsets.symmetric(vertical: 12),
-          ),
-          icon: const Icon(Icons.assessment_rounded),
-          label: const Text('View Campus Audit Reports Directly', style: TextStyle(fontWeight: FontWeight.bold)),
-          onPressed: () {
-            Navigator.push(
-              context,
-              MaterialPageRoute(builder: (_) => const AdminReportPage()),
-            );
           },
         ),
       ],

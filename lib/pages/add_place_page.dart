@@ -30,16 +30,7 @@ class _AddPlacePageState extends State<AddPlacePage> {
   int accessibleToiletsCount = 2;
   int floorNumber = 0;
 
-  final List<String> availableTypes = [
-    'Washroom',
-    'Hostel',
-    'Academic',
-    'Food',
-    'Library',
-    'Health',
-    'Facility',
-    'Auditorium',
-  ];
+  final List<String> availableTypes = kPlaceTypes;
 
   @override
   void initState() {

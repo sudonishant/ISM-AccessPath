@@ -99,7 +99,7 @@ class _MapPageState extends State<MapPage> {
             case '🎓 Academic':
               return p.type.toLowerCase() == 'academic' || p.type.toLowerCase() == 'library';
             case '☕ Food':
-              return p.type.toLowerCase() == 'food';
+              return p.type.toLowerCase() == 'food' || p.type.toLowerCase() == 'canteen';
             case 'All':
             default:
               return true;

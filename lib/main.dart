@@ -459,13 +459,19 @@ class _ShellState extends State<Shell> {
                             _webNavTile(3, Icons.auto_awesome_outlined, Icons.auto_awesome, 'AI Assistant 🤖'),
                             _webNavTile(4, Icons.person_outline_rounded, Icons.person_rounded, 'Profile & XP 🏆'),
                             const SizedBox(height: 8),
-                            // Admin Audit Portal Direct Button in Sidebar
+                            // Admin Audit Portal Direct Button in Sidebar (gated on admin role)
                             InkWell(
                               onTap: () {
-                                Navigator.push(
-                                  context,
-                                  MaterialPageRoute(builder: (_) => const AdminReportPage()),
-                                );
+                                if (store.isAdmin) {
+                                  Navigator.push(
+                                    context,
+                                    MaterialPageRoute(builder: (_) => const AdminReportPage()),
+                                  );
+                                } else {
+                                  ScaffoldMessenger.of(context).showSnackBar(
+                                    const SnackBar(content: Text('Admin sign-in required to open Audit Reports.')),
+                                  );
+                                }
                               },
                               borderRadius: BorderRadius.circular(14),
                               child: Container(

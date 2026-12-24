@@ -33,7 +33,7 @@ class ProfilePage extends StatelessWidget {
         }
 
         final myReviewsCount = userReviews.length;
-        final myPlacesCount = store.places.where((p) => p.isCustom).length;
+        final myPlacesCount = store.places.where((p) => store.myCustomPlaceIds.contains(p.id)).length;
 
         // Calculate Gamified Contribution XP & Tier
         final xp = (myReviewsCount * 50) + (myPlacesCount * 100) + (photoCount * 30);
@@ -326,6 +326,12 @@ class ProfilePage extends StatelessWidget {
                         shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(10)),
                       ),
                       onPressed: () {
+                        if (!store.isAdmin) {
+                          ScaffoldMessenger.of(context).showSnackBar(
+                            const SnackBar(content: Text('Admin sign-in required to open Audit Reports.')),
+                          );
+                          return;
+                        }
                         Navigator.push(
                           context,
                           MaterialPageRoute(builder: (_) => const AdminReportPage()),

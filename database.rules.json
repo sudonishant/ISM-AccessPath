@@ -1,0 +1,22 @@
+{
+  "rules": {
+    "places": {
+      ".read": true,
+      ".write": "auth != null"
+    },
+    "reviews": {
+      "$placeId": {
+        ".read": true,
+        "$reviewId": {
+          ".write": "auth != null"
+        }
+      }
+    },
+    "status": {
+      "$placeId": {
+        ".read": true,
+        ".write": "auth != null && auth.token.admin === true"
+      }
+    }
+  }
+}

@@ -47,6 +47,8 @@ app.*.map.json
 # Widget Preview related
 .widget_preview/
 *.apk
+*.keystore
+*.jks
 backend/data/
 
 # Credential hygiene: never commit local secrets or generated key stores.

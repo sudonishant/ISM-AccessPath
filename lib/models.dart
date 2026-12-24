@@ -15,15 +15,16 @@ const kCategories = [
   ('🧭', 'Wayfinding'),       // Braille, tactile paving, clear signage
 ];
 
-// Campus Place Categories
+// Campus Place Categories (unified across AddPlacePage & MapPage)
 const kPlaceTypes = [
+  'Washroom',
   'Hostel',
   'Academic',
+  'Food',
   'Library',
-  'Auditorium',
   'Health',
-  'Canteen',
-  'Recreation',
+  'Facility',
+  'Auditorium',
   'Charging',
 ];
 
@@ -284,7 +285,7 @@ class Place {
 
   int get totalLifts => floors.fold<int>(0, (sum, f) => sum + f.liftsCount);
 
-  bool get hasLift => totalLifts > 0 || isLiftOperational;
+  bool get hasLift => totalLifts > 0 && isLiftOperational;
 
   bool get hasRamp => floors.any((f) => f.hasRamp);
 

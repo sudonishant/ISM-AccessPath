@@ -16,11 +16,20 @@ class AdminReportPage extends StatefulWidget {
 }
 
 class _AdminReportPageState extends State<AdminReportPage> {
-  final String _selectedBuildingFilter = 'All';
   String _selectedCategoryFilter = 'All'; // All, Divyang, General, Photo
   final _noticeCtrl = TextEditingController();
   final _serverUrlCtrl = TextEditingController();
-  String _noticeBuildingId = 'herak';
+  String? _noticeBuildingId;
+
+  @override
+  void initState() {
+    super.initState();
+    if (store.places.any((p) => p.id == 'herak')) {
+      _noticeBuildingId = 'herak';
+    } else if (store.places.isNotEmpty) {
+      _noticeBuildingId = store.places.first.id;
+    }
+  }
 
   @override
   void dispose() {
@@ -134,7 +143,9 @@ class _AdminReportPageState extends State<AdminReportPage> {
               ),
               const SizedBox(height: 6),
               DropdownButtonFormField<String>(
-                initialValue: _noticeBuildingId,
+                initialValue: store.places.any((p) => p.id == _noticeBuildingId)
+                    ? _noticeBuildingId
+                    : (store.places.isNotEmpty ? store.places.first.id : null),
                 dropdownColor: const Color(0xFF1E293B),
                 style: const TextStyle(color: Colors.white),
                 decoration: InputDecoration(
@@ -373,9 +384,6 @@ End of Official Campus Accessibility Report
 
         // Apply filters
         final filteredEntries = allEntries.where((item) {
-          if (_selectedBuildingFilter != 'All' && item.place.id != _selectedBuildingFilter) {
-            return false;
-          }
           if (_selectedCategoryFilter == 'Divyang' && item.review.userCategory != 'disabled') {
             return false;
           }
