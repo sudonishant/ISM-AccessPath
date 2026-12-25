@@ -15,6 +15,8 @@ import 'data.dart';
 import 'services/firebase_service.dart';
 
 const bool _isFlutterTest = bool.fromEnvironment('FLUTTER_TEST');
+// WARNING: --dart-define values are compiled into client artifacts and are NOT secrets.
+// Shared admin tokens/PINs are ignored in release builds (!kDebugMode).
 const String _envApiToken = String.fromEnvironment('ACCESSPATH_API_TOKEN');
 const String _envAdminToken = String.fromEnvironment('ACCESSPATH_ADMIN_TOKEN');
 const String _envAdminPin = String.fromEnvironment('ACCESSPATH_ADMIN_PIN');
@@ -43,8 +45,16 @@ class AppStore extends ChangeNotifier {
     return themeMode == ThemeMode.dark;
   }
 
+  String _runtimeAdminToken = '';
+
+  void setRuntimeAdminToken(String token) {
+    _runtimeAdminToken = token.trim();
+  }
+
   Map<String, String> _authHeaders({bool requireAdmin = false}) {
-    final token = requireAdmin ? _envAdminToken : (_envAdminToken.isNotEmpty ? _envAdminToken : _envApiToken);
+    final debugAdminToken = kDebugMode ? _envAdminToken : '';
+    final adminToken = _runtimeAdminToken.isNotEmpty ? _runtimeAdminToken : debugAdminToken;
+    final token = requireAdmin ? adminToken : (adminToken.isNotEmpty ? adminToken : _envApiToken);
     return {
       'Content-Type': 'application/json; charset=utf-8',
       if (token.isNotEmpty) 'Authorization': 'Bearer $token',
@@ -492,9 +502,9 @@ class AppStore extends ChangeNotifier {
     }
   }
 
-  // 3. Admin Login (requires build-time ACCESSPATH_ADMIN_PIN; fails closed if unset)
+  // 3. Admin Login (debug-only local PIN fallback; release builds require server-side auth)
   Future<bool> adminLogin({required String email, required String pin}) async {
-    if (_envAdminPin.isEmpty || pin.isEmpty) {
+    if (!kDebugMode || _envAdminPin.isEmpty || pin.isEmpty) {
       return false;
     }
     if (pin == _envAdminPin) {

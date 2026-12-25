@@ -17,12 +17,13 @@
 APK binaries are not tracked in Git. To build and install locally:
 
 ```bash
+# Non-secret public endpoint config only — never embed admin tokens or PINs in release builds!
 flutter build apk --release \
-  --dart-define=ACCESSPATH_API_TOKEN=your-client-token \
-  --dart-define=AI_PROXY_URL=https://your-proxy.example.com/chat \
-  --dart-define=AI_PROXY_TOKEN=your-proxy-token
+  --dart-define=AI_PROXY_URL=https://your-proxy.example.com/chat
 adb install -r build/app/outputs/flutter-apk/app-release.apk
 ```
+
+> **Security Warning (AP-001):** Any value passed via `--dart-define` / `String.fromEnvironment` is embedded in the compiled APK or web bundle and can be extracted by any user. Never ship `ACCESSPATH_ADMIN_TOKEN`, `ACCESSPATH_ADMIN_PIN`, or privileged shared bearer tokens in public client builds. In release builds (`!kDebugMode`), `lib/store.dart` ignores build-time `ACCESSPATH_ADMIN_TOKEN` and `ACCESSPATH_ADMIN_PIN` values. Rotate any tokens previously compiled into released builds, and authenticate admins through a separate server-side session or dedicated admin app.
 
 ### 🔐 Environment Variables (Backend & Client)
 
@@ -30,9 +31,9 @@ Copy `.env.example` and configure the required variables before starting `backen
 
 | Variable | Scope | Description |
 | :--- | :--- | :--- |
-| `ACCESSPATH_API_TOKEN` | Backend & Flutter | Bearer token required for client write endpoints (`/api/places/sync`, `/api/reviews`, `/api/hazards`, `/api/notifications`, `/api/users`) |
-| `ACCESSPATH_ADMIN_TOKEN` | Backend & Flutter | Bearer token required for admin endpoints (`/api/admin/lift`, `/api/admin/notice`, `GET /api/users`) |
-| `ACCESSPATH_ADMIN_PIN` | Flutter (`--dart-define`) | Build-time admin PIN for `AdminReportPage` access (fails closed when unset) |
+| `ACCESSPATH_API_TOKEN` | Backend (preferred) / Debug Flutter | Shared bearer token; treat as public if embedded in a client build. Prefer per-user/device sessions in production. |
+| `ACCESSPATH_ADMIN_TOKEN` | Backend & **Debug-Only** Flutter | Bearer token required for admin endpoints (`/api/admin/lift`, `/api/admin/notice`, `GET /api/users`). **Ignored in Flutter release builds.** |
+| `ACCESSPATH_ADMIN_PIN` | **Debug-Only** Flutter (`--dart-define`) | Local convenience PIN for debug testing only. **Disabled in release builds.** |
 | `ACCESSPATH_CORS_ORIGIN` | Backend | Allowed CORS origin (defaults to `http://127.0.0.1:8080` locally / `https://ism-access-path.vercel.app` on Vercel) |
 | `ACCESSPATH_HOST` / `ACCESSPATH_PORT` | Local Backend | Bind host (defaults to `127.0.0.1`) and port (defaults to `8080`) |
 | `AI_PROXY_URL` / `AI_PROXY_TOKEN` | Flutter (`--dart-define`) | Authenticated AI proxy endpoint and Bearer token for `AIService` |
